@@ -23,6 +23,14 @@
                                  actions: play / pause / stop / next / previous
                                  supported_features: PLAY / PAUSE / STOP / NEXT_TRACK / PREVIOUS_TRACK
 
+小艺语音 (speaker_action 服务):
+
+  本适配器声明 speaker_capabilities(): 按真机实际上报的服务检测
+    - communication  -> tts          (文字播报, 走 Notifications/SetVoiceSpeech)
+    - speakerIfttt   -> voice_command(自然语言命令, 走 smarthome/asr)
+  官方 001T Profile 未声明这两个服务, 与 X0A0 情况相同 (X0A0 真机上报后实测可用)。
+  是否可用取决于真机 service_states 是否包含这两个服务; 未上报则不声明, 调用会明确报"不支持"。
+
 关于 smartspeaker.playControl 的枚举修正:
 
   官方 Profile 里 "上一首" 和 "下一首" 的 enumVal 都写成了 "2", 
@@ -54,6 +62,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from ..const import (
+    SPEAKER_ACTION_TTS,
+    SPEAKER_ACTION_VOICE_COMMAND,
+)
 from .api import EntitySpec
 from .context import DeviceContext
 
@@ -149,6 +161,22 @@ class Product001TAdapter:
     """华为AI音箱 Myna (001T) 适配器."""
 
     prod_id = "001T"
+
+    def speaker_capabilities(self, context: DeviceContext) -> frozenset[str]:
+        """Declare speaker actions backed by services actually present on the device.
+
+        X0A0 declares tts/voice_command by probing ``communication`` and
+        ``speakerIfttt`` in the live service states (both are pure command
+        services, absent from the static Profile). Mirror that probe here so
+        001T can use the unified ``speaker_action`` service when — and only
+        when — the device actually reports those services.
+        """
+        capabilities: set[str] = set()
+        if context.has_service("communication"):
+            capabilities.add(SPEAKER_ACTION_TTS)
+        if context.has_service("speakerIfttt"):
+            capabilities.add(SPEAKER_ACTION_VOICE_COMMAND)
+        return frozenset(capabilities)
 
     def entities(self, context: DeviceContext) -> tuple[EntitySpec, ...]:
         profile = context.profile
